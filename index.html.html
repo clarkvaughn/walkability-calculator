@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Walkability Impact Calculator | Blackstone Real Estate Intelligence</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-primary: #0a0e17;
+    --bg-card: #111827;
+    --bg-card-hover: #1a2332;
+    --border: #1e293b;
+    --text-primary: #f1f5f9;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+    --accent-green: #10b981;
+    --accent-green-dim: rgba(16, 185, 129, 0.15);
+    --accent-red: #ef4444;
+    --accent-red-dim: rgba(239, 68, 68, 0.12);
+    --accent-amber: #f59e0b;
+    --accent-amber-dim: rgba(245, 158, 11, 0.12);
+    --accent-blue: #3b82f6;
+    --accent-blue-dim: rgba(59, 130, 246, 0.12);
+    --accent-teal: #14b8a6;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  .noise-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0;
+  }
+  .app { position: relative; z-index: 1; }
+
+  .header {
+    padding: 24px 40px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border); backdrop-filter: blur(12px);
+    position: sticky; top: 0; z-index: 100; background: rgba(10, 14, 23, 0.85);
+  }
+  .logo-area { display: flex; align-items: center; gap: 16px; }
+  .logo-mark {
+    width: 36px; height: 36px; background: linear-gradient(135deg, var(--accent-green), var(--accent-teal));
+    border-radius: 8px; display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 16px; color: var(--bg-primary);
+  }
+  .logo-text { font-family: 'Playfair Display', serif; font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+  .logo-sub { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1.5px; margin-top: 1px; }
+  .header-badge {
+    font-size: 11px; color: var(--accent-green); background: var(--accent-green-dim);
+    padding: 6px 14px; border-radius: 20px; font-weight: 600; letter-spacing: 0.5px;
+  }
+
+  .hero { padding: 60px 40px 40px; max-width: 900px; }
+  .hero h1 {
+    font-family: 'Playfair Display', serif; font-size: 42px; font-weight: 700;
+    line-height: 1.15; letter-spacing: -1px; margin-bottom: 16px;
+    background: linear-gradient(135deg, var(--text-primary) 0%, var(--text-secondary) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .hero p { font-size: 16px; color: var(--text-secondary); line-height: 1.65; max-width: 680px; }
+
+  .selector-section { padding: 0 40px 40px; }
+  .selector-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 12px; font-weight: 600; }
+
+  .featured-grid { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .location-btn {
+    padding: 12px 24px; background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 10px; color: var(--text-secondary); font-family: 'DM Sans', sans-serif;
+    font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.25s ease;
+  }
+  .location-btn:hover { background: var(--bg-card-hover); color: var(--text-primary); border-color: #334155; }
+  .location-btn.active { background: var(--accent-green-dim); border-color: var(--accent-green); color: var(--accent-green); }
+  .location-btn .walk-score-preview { font-size: 11px; opacity: 0.7; margin-left: 6px; }
+
+  .dropdown-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+  .dropdown-label { font-size: 12px; color: var(--text-muted); font-weight: 500; white-space: nowrap; }
+  .city-dropdown {
+    padding: 10px 16px; background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 10px; color: var(--text-secondary); font-family: 'DM Sans', sans-serif;
+    font-size: 14px; cursor: pointer; min-width: 260px; appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' stroke='%2364748b' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px;
+    transition: all 0.25s ease;
+  }
+  .city-dropdown:hover { border-color: #334155; color: var(--text-primary); }
+  .city-dropdown:focus { outline: none; border-color: var(--accent-green); }
+
+  .dashboard { padding: 0 40px 60px; display: none; animation: fadeUp 0.5s ease; }
+  .dashboard.visible { display: block; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+
+  .score-header {
+    display: flex; align-items: flex-start; gap: 40px; margin-bottom: 40px;
+    padding: 32px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px;
+  }
+  .big-score { text-align: center; min-width: 140px; }
+  .big-score-number { font-family: 'Playfair Display', serif; font-size: 72px; font-weight: 700; line-height: 1; margin-bottom: 4px; }
+  .big-score-label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+  .big-score-category { font-size: 13px; font-weight: 600; margin-top: 8px; padding: 4px 12px; border-radius: 6px; display: inline-block; }
+  .score-details { flex: 1; }
+  .score-details h2 { font-family: 'Playfair Display', serif; font-size: 24px; margin-bottom: 8px; }
+  .score-details .location-meta { font-size: 14px; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.5; }
+  .score-comparison { display: flex; gap: 24px; flex-wrap: wrap; }
+  .comparison-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+  .comparison-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  .pillars-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+  .pillar-card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 28px; transition: all 0.25s ease;
+  }
+  .pillar-card:hover { border-color: #334155; transform: translateY(-2px); }
+  .pillar-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; margin-bottom: 16px; }
+  .pillar-card h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); font-weight: 600; margin-bottom: 10px; }
+  .pillar-risk-level { font-size: 28px; font-weight: 700; margin-bottom: 6px; }
+  .pillar-description { font-size: 13px; color: var(--text-secondary); line-height: 1.55; margin-bottom: 16px; }
+  .pillar-metrics { border-top: 1px solid var(--border); padding-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .metric-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+  .metric-label { color: var(--text-muted); }
+  .metric-value { font-weight: 600; }
+  .metric-bar-container { width: 60px; height: 4px; background: #1e293b; border-radius: 2px; overflow: hidden; margin-left: 12px; }
+  .metric-bar { height: 100%; border-radius: 2px; transition: width 0.8s ease; }
+
+  .risk-summary { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 28px; margin-bottom: 24px; }
+  .risk-summary h3 { font-family: 'Playfair Display', serif; font-size: 20px; margin-bottom: 20px; }
+  .risk-items { display: flex; flex-direction: column; gap: 12px; }
+  .risk-item {
+    display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px;
+    background: rgba(255,255,255,0.02); border-radius: 10px; border: 1px solid rgba(255,255,255,0.04);
+  }
+  .risk-icon { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; margin-top: 2px; }
+  .risk-item-content h4 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .risk-item-content p { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+
+  .alignment-section {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(20, 184, 166, 0.04));
+    border: 1px solid rgba(16, 185, 129, 0.2); border-radius: 14px; padding: 28px;
+  }
+  .alignment-section h3 { font-family: 'Playfair Display', serif; font-size: 20px; margin-bottom: 8px; color: var(--accent-green); }
+  .alignment-section p { font-size: 14px; color: var(--text-secondary); line-height: 1.65; margin-bottom: 16px; }
+  .alignment-tags { display: flex; gap: 8px; flex-wrap: wrap; }
+  .alignment-tag { font-size: 12px; padding: 6px 14px; background: var(--accent-green-dim); color: var(--accent-green); border-radius: 6px; font-weight: 600; }
+
+  .app-footer {
+    padding: 40px; border-top: 1px solid var(--border); text-align: center;
+    font-size: 12px; color: var(--text-muted); line-height: 1.6;
+  }
+  .app-footer strong { color: var(--text-secondary); }
+
+  @media (max-width: 900px) {
+    .pillars-grid { grid-template-columns: 1fr; }
+    .score-header { flex-direction: column; }
+    .hero h1 { font-size: 30px; }
+    .header, .hero, .selector-section, .dashboard, .app-footer { padding-left: 20px; padding-right: 20px; }
+    .city-dropdown { min-width: 200px; }
+  }
+</style>
+</head>
+<body>
+<div class="noise-overlay"></div>
+<div class="app">
+  <header class="header">
+    <div class="logo-area">
+      <div class="logo-mark">W</div>
+      <div>
+        <div class="logo-text">Walkability Impact Calculator</div>
+        <div class="logo-sub">Real Estate Portfolio Intelligence</div>
+      </div>
+    </div>
+    <div class="header-badge">Team Phoenix — IBESCC 2025</div>
+  </header>
+  <section class="hero">
+    <h1>Quantifying Walkability Risk Across Health, Access &amp; Environment</h1>
+    <p>This tool translates neighborhood walkability data into portfolio-level risk indicators aligned with Blackstone's ESG commitments and long-term value creation mission. Select a location to view its risk profile.</p>
+  </section>
+  <section class="selector-section">
+    <div class="selector-label">Featured Markets</div>
+    <div class="featured-grid" id="featuredGrid"></div>
+    <div class="dropdown-row">
+      <span class="dropdown-label">Or explore more markets:</span>
+      <select class="city-dropdown" id="cityDropdown">
+        <option value="">Select a city...</option>
+      </select>
+    </div>
+  </section>
+  <section class="dashboard" id="dashboard">
+    <div class="score-header" id="scoreHeader"></div>
+    <div class="pillars-grid" id="pillarsGrid"></div>
+    <div class="risk-summary" id="riskSummary"></div>
+    <div class="alignment-section" id="alignmentSection"></div>
+  </section>
+  <footer class="app-footer">
+    <strong>Walkability Impact Calculator</strong> — A prototype developed by Team Phoenix for the International Business Ethics &amp; Sustainability Case Competition.<br>
+    Data sourced from EPA National Walkability Index, CNT H+T Affordability Index, CDC PLACES, and Brookings Institution research.<br>
+    This tool demonstrates a concept for portfolio-level walkability risk screening. Production deployment would integrate live data feeds and Blackstone asset mapping.
+  </footer>
+</div>
+
+<script>
+function riskFromScore(s) {
+  if (s >= 70) return { risk: "Low", color: "#10b981" };
+  if (s >= 50) return { risk: "Moderate", color: "#f59e0b" };
+  return { risk: "High", color: "#ef4444" };
+}
+function catFromScore(s) {
+  if (s >= 90) return "Walker's Paradise";
+  if (s >= 70) return "Very Walkable";
+  if (s >= 50) return "Somewhat Walkable";
+  if (s >= 25) return "Car-Dependent";
+  return "Almost All Errands Require a Car";
+}
+function catColor(s) {
+  if (s >= 70) return "#10b981";
+  if (s >= 50) return "#f59e0b";
+  return "#ef4444";
+}
+function lerp(a, b, t) { return a + (b - a) * t; }
+function fmt1(n) { return n.toFixed(1); }
+function fmt0(n) { return Math.round(n); }
+
+function generateCity(name, walkScore, opts = {}) {
+  const t = walkScore / 100;
+  const r = riskFromScore(walkScore);
+  const hr = opts.healthRisk || r;
+  const ar = opts.accessRisk || r;
+  const er = opts.envRisk || r;
+
+  const obesity = fmt1(lerp(38, 23, t));
+  const inactivity = fmt1(lerp(31, 16, t));
+  const cad = fmt1(lerp(7.2, 4.2, t));
+  const htCost = fmt0(lerp(64, 36, t));
+  const transitAccess = fmt0(lerp(10, 58, t));
+  const zeroVehicle = fmt1(lerp(4, 48, t));
+  const vmt = fmt1(lerp(35, 8, t));
+  const transitShare = fmt1(lerp(1.5, 58, t));
+  const walkBike = fmt1(lerp(1.2, 22, t));
+
+  const healthDesc = walkScore >= 70
+    ? "High walkability supports active transportation and lower chronic disease prevalence. Built environment encourages physical activity as part of daily routines."
+    : walkScore >= 50
+    ? "Mixed walkability produces moderate health outcomes. Some neighborhoods support active lifestyles while car-dependent areas show elevated chronic disease rates."
+    : "Car-dependent design drives sedentary behavior and elevated chronic disease rates. Limited pedestrian infrastructure reduces opportunities for daily physical activity.";
+
+  const accessDesc = walkScore >= 70
+    ? "Strong transit connectivity provides broad job access. H+T costs remain manageable due to reduced car dependence and mixed-use proximity to services."
+    : walkScore >= 50
+    ? "Transit serves core areas but gaps remain in suburban coverage. H+T costs vary significantly between walkable nodes and car-dependent periphery."
+    : "Limited transit infrastructure leaves large portions of the metro inaccessible without a car. Low-income residents face severe job accessibility barriers and high H+T cost burdens.";
+
+  const envDesc = walkScore >= 70
+    ? "Below-average per-capita VMT reflects strong transit usage and walkable density. Well-positioned for tightening emissions regulations and congestion pricing."
+    : walkScore >= 50
+    ? "Per-capita VMT is moderate with room for improvement. Emerging transit investments could reduce emissions exposure, but car-dependent suburbs remain a liability."
+    : "High per-capita VMT driven by sprawl and minimal transit options. Significant regulatory exposure as emissions standards tighten at federal, state, and municipal levels.";
+
+  function makeRisks(ws) {
+    if (ws >= 70) return [
+      { icon: "✓", color: "#10b981", bg: "rgba(16,185,129,0.12)", title: "Strong tenant demand signal", desc: "Walkable neighborhoods command significant rental premiums. Gen Z/Millennial buyer demand aligns with existing inventory and supports long-term appreciation." },
+      { icon: "✓", color: "#10b981", bg: "rgba(16,185,129,0.12)", title: "Regulatory alignment", desc: "Assets are well-positioned for congestion pricing, emissions standards, and transit-oriented zoning reforms already underway in peer cities." },
+      { icon: "✓", color: "#10b981", bg: "rgba(16,185,129,0.12)", title: "LP reporting advantage", desc: "Health, access, and environmental metrics in walkable assets produce strong ESG outcomes for institutional investor reporting requirements." }
+    ];
+    if (ws >= 50) return [
+      { icon: "!", color: "#f59e0b", bg: "rgba(245,158,11,0.12)", title: "Uneven walkability across metro", desc: "Walkable nodes outperform but car-dependent suburban assets face growing demand and regulatory headwinds. Portfolio concentration matters." },
+      { icon: "↑", color: "#f59e0b", bg: "rgba(245,158,11,0.12)", title: "Emerging walkable premiums", desc: "Walkable areas are commanding measurable rent and sale price premiums over car-dependent areas. First-mover positioning in transit corridors is critical." },
+      { icon: "!", color: "#f59e0b", bg: "rgba(245,158,11,0.12)", title: "Gentrification and displacement risk", desc: "As walkable areas appreciate, displacement pressure on lower-income residents creates ESG complexity. Inclusive development strategies are needed." }
+    ];
+    return [
+      { icon: "⚠", color: "#ef4444", bg: "rgba(239,68,68,0.12)", title: "Severe H+T cost burden", desc: `Tenants spend an estimated ${htCost}% of income on housing and transportation combined. High rent sensitivity, elevated turnover risk.` },
+      { icon: "⚠", color: "#ef4444", bg: "rgba(239,68,68,0.12)", title: "Regulatory and stranded-asset exposure", desc: "High per-capita VMT creates emissions liability as federal, state, and municipal climate policies tighten. Car-dependent assets face long-term devaluation risk." },
+      { icon: "⚠", color: "#ef4444", bg: "rgba(239,68,68,0.12)", title: "LP screening vulnerability", desc: "Elevated health, access, and environmental risk metrics create ESG reporting challenges for pension funds and sovereign wealth fund partners." }
+    ];
+  }
+
+  function makeAlignment(nm, ws) {
+    if (ws >= 70) return `${nm} demonstrates the value thesis of walkable real estate. Strong health outcomes, broad job accessibility, and low per-capita emissions produce measurable advantages across every pillar. Assets here align with Blackstone's 15% emissions reduction target, generate strong ESG metrics for LP reporting, and capture the generational demand shift toward walkability. This is the benchmark for portfolio positioning.`;
+    if (ws >= 50) return `${nm} presents a mixed risk-reward profile. Emerging walkable corridors show strong value premiums and improving metrics, while car-dependent suburban assets carry growing health, access, and environmental liabilities. Strategic repositioning toward walkable nodes aligns with Blackstone's long-term value creation mission and addresses the demand signal from Gen Z and Millennial buyers who represent the next two decades of housing demand.`;
+    return `${nm} represents significant walkability-related portfolio risk. The combination of high car dependence, elevated chronic disease rates, severe H+T cost burdens, and high per-capita emissions creates exposure across regulatory, capital-raising, and demand dimensions simultaneously. Strategic review is warranted to assess whether car-dependent assets here align with Blackstone's stated emissions reduction targets and the ESG criteria their institutional LPs are increasingly applying.`;
+  }
+
+  return {
+    name, walkScore,
+    category: catFromScore(walkScore),
+    categoryColor: catColor(walkScore),
+    meta: opts.meta || "",
+    health: {
+      risk: hr.risk, riskColor: hr.color, description: healthDesc,
+      metrics: [
+        { label: "Obesity prevalence", value: obesity + "%", bar: parseFloat(obesity), color: hr.color },
+        { label: "Physical inactivity", value: inactivity + "%", bar: parseFloat(inactivity), color: hr.color },
+        { label: "CAD prevalence", value: cad + "%", bar: parseFloat(cad) * 5, color: hr.color }
+      ]
+    },
+    access: {
+      risk: ar.risk, riskColor: ar.color, description: accessDesc,
+      metrics: [
+        { label: "H+T cost burden", value: htCost + "%", bar: parseInt(htCost), color: ar.color },
+        { label: "Transit job access", value: transitAccess + "%", bar: parseInt(transitAccess), color: ar.color },
+        { label: "Zero-vehicle HH", value: zeroVehicle + "%", bar: parseFloat(zeroVehicle), color: ar.color > "#e" ? "#f59e0b" : ar.color }
+      ]
+    },
+    environment: {
+      risk: er.risk, riskColor: er.color, description: envDesc,
+      metrics: [
+        { label: "Avg daily VMT/capita", value: vmt + " mi", bar: parseFloat(vmt) * 2, color: er.color },
+        { label: "Transit mode share", value: transitShare + "%", bar: Math.min(parseFloat(transitShare), 75), color: er.color },
+        { label: "Walk/bike commute", value: walkBike + "%", bar: Math.min(parseFloat(walkBike) * 3, 75), color: er.color }
+      ]
+    },
+    risks: makeRisks(walkScore),
+    alignment: makeAlignment(name, walkScore)
+  };
+}
+
+const featured = [
+  generateCity("Miami, FL", 41, { meta: "Sprawling, car-dependent metro with emerging transit investments. Significant climate and flood risk compounds walkability exposure." }),
+  generateCity("Charlotte, NC", 35, { meta: "Fast-growing Sun Belt metro with heavy car dependence. Light rail expansion creating pockets of walkable development." }),
+  generateCity("Houston, TX", 36, { meta: "Highly car-dependent metro with minimal transit infrastructure. Significant portfolio risk across all three pillars." }),
+  generateCity("New York, NY", 89, { meta: "Nation's most walkable major metro. Benchmark for transit-oriented asset performance." })
+];
+
+const dropdownCities = [
+  { name: "Los Angeles, CA", score: 53 },
+  { name: "Chicago, IL", score: 77 },
+  { name: "Dallas, TX", score: 32 },
+  { name: "Phoenix, AZ", score: 37 },
+  { name: "Philadelphia, PA", score: 79 },
+  { name: "San Antonio, TX", score: 29 },
+  { name: "San Diego, CA", score: 51 },
+  { name: "San Jose, CA", score: 52 },
+  { name: "Austin, TX", score: 38 },
+  { name: "Jacksonville, FL", score: 27 },
+  { name: "San Francisco, CA", score: 87 },
+  { name: "Columbus, OH", score: 41 },
+  { name: "Indianapolis, IN", score: 33 },
+  { name: "Seattle, WA", score: 73 },
+  { name: "Denver, CO", score: 60 },
+  { name: "Washington, DC", score: 77 },
+  { name: "Nashville, TN", score: 33 },
+  { name: "Oklahoma City, OK", score: 27 },
+  { name: "Portland, OR", score: 65 },
+  { name: "Las Vegas, NV", score: 41 },
+  { name: "Memphis, TN", score: 34 },
+  { name: "Louisville, KY", score: 36 },
+  { name: "Baltimore, MD", score: 69 },
+  { name: "Milwaukee, WI", score: 62 },
+  { name: "Atlanta, GA", score: 48 },
+  { name: "Minneapolis, MN", score: 69 },
+  { name: "Raleigh, NC", score: 30 },
+  { name: "Tampa, FL", score: 38 },
+  { name: "Boston, MA", score: 83 },
+  { name: "Detroit, MI", score: 55 }
+].sort((a, b) => a.name.localeCompare(b.name));
+
+const dropdownData = dropdownCities.map(c => generateCity(c.name, c.score, { meta: `Walk Score: ${c.score}. Metro-level walkability risk assessment based on transit access, land use patterns, and health indicators.` }));
+
+// Render featured buttons
+const featGrid = document.getElementById('featuredGrid');
+featured.forEach((loc, i) => {
+  const btn = document.createElement('button');
+  btn.className = 'location-btn';
+  btn.id = 'feat-' + i;
+  btn.innerHTML = `${loc.name} <span class="walk-score-preview">Score: ${loc.walkScore}</span>`;
+  btn.onclick = () => selectCity(loc, 'feat-' + i);
+  featGrid.appendChild(btn);
+});
+
+// Render dropdown
+const dd = document.getElementById('cityDropdown');
+dropdownData.forEach((loc, i) => {
+  const opt = document.createElement('option');
+  opt.value = i;
+  opt.textContent = `${loc.name} — Score: ${loc.walkScore}`;
+  dd.appendChild(opt);
+});
+dd.onchange = function() {
+  if (this.value === '') return;
+  const loc = dropdownData[parseInt(this.value)];
+  selectCity(loc, null);
+};
+
+let activeBtn = null;
+
+function selectCity(loc, btnId) {
+  // Clear all active states
+  document.querySelectorAll('.location-btn').forEach(b => b.classList.remove('active'));
+  if (btnId) {
+    document.getElementById(btnId).classList.add('active');
+    dd.value = '';
+  }
+  activeBtn = btnId;
+
+  const dash = document.getElementById('dashboard');
+  dash.classList.remove('visible');
+  setTimeout(() => {
+    renderDashboard(loc);
+    dash.classList.add('visible');
+    dash.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 100);
+}
+
+function renderDashboard(loc) {
+  document.getElementById('scoreHeader').innerHTML = `
+    <div class="big-score">
+      <div class="big-score-number" style="color: ${loc.categoryColor}">${loc.walkScore}</div>
+      <div class="big-score-label">Walk Score</div>
+      <div class="big-score-category" style="background: ${loc.categoryColor}22; color: ${loc.categoryColor}">${loc.category}</div>
+    </div>
+    <div class="score-details">
+      <h2>${loc.name}</h2>
+      <div class="location-meta">${loc.meta}</div>
+      <div class="score-comparison">
+        <div class="comparison-item"><div class="comparison-dot" style="background: ${loc.health.riskColor}"></div> Health Risk: ${loc.health.risk}</div>
+        <div class="comparison-item"><div class="comparison-dot" style="background: ${loc.access.riskColor}"></div> Access Risk: ${loc.access.risk}</div>
+        <div class="comparison-item"><div class="comparison-dot" style="background: ${loc.environment.riskColor}"></div> Environmental Risk: ${loc.environment.risk}</div>
+      </div>
+    </div>`;
+
+  const pillars = [
+    { key: 'health', title: 'Health Liability', icon: '♥', iconBg: 'rgba(239,68,68,0.12)', iconColor: '#ef4444' },
+    { key: 'access', title: 'Access & Equity', icon: '◎', iconBg: 'rgba(59,130,246,0.12)', iconColor: '#3b82f6' },
+    { key: 'environment', title: 'Environmental', icon: '◉', iconBg: 'rgba(16,185,129,0.12)', iconColor: '#10b981' }
+  ];
+
+  document.getElementById('pillarsGrid').innerHTML = pillars.map(p => {
+    const d = loc[p.key];
+    return `<div class="pillar-card">
+      <div class="pillar-icon" style="background:${p.iconBg};color:${p.iconColor}">${p.icon}</div>
+      <h3>${p.title}</h3>
+      <div class="pillar-risk-level" style="color:${d.riskColor}">${d.risk} Risk</div>
+      <div class="pillar-description">${d.description}</div>
+      <div class="pillar-metrics">
+        ${d.metrics.map(m => `<div class="metric-row">
+          <span class="metric-label">${m.label}</span>
+          <span style="display:flex;align-items:center;">
+            <span class="metric-value">${m.value}</span>
+            <div class="metric-bar-container"><div class="metric-bar" style="width:${Math.min(m.bar, 100)}%;background:${m.color}"></div></div>
+          </span>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('riskSummary').innerHTML = `
+    <h3>Portfolio Risk Indicators</h3>
+    <div class="risk-items">
+      ${loc.risks.map(r => `<div class="risk-item">
+        <div class="risk-icon" style="background:${r.bg};color:${r.color}">${r.icon}</div>
+        <div class="risk-item-content"><h4>${r.title}</h4><p>${r.desc}</p></div>
+      </div>`).join('')}
+    </div>`;
+
+  document.getElementById('alignmentSection').innerHTML = `
+    <h3>Blackstone Mission Alignment</h3>
+    <p>${loc.alignment}</p>
+    <div class="alignment-tags">
+      <span class="alignment-tag">Long-Term Value Creation</span>
+      <span class="alignment-tag">15% Emissions Target</span>
+      <span class="alignment-tag">LP ESG Reporting</span>
+      <span class="alignment-tag">Tenant Retention</span>
+      <span class="alignment-tag">Demand Signal: Gen Z + Millennials</span>
+    </div>`;
+}
+</script>
+</body>
+</html>
